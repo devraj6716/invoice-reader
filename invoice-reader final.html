@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Invoice Reader</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+  :root {
+    --green: #1D9E75; --green-dark: #0F6E56; --green-light: #E1F5EE;
+    --red: #E24B4A; --red-light: #FCEBEB;
+    --border: #e2e2dd; --bg: #f7f6f2; --surface: #ffffff;
+    --text: #1a1a18; --muted: #6b6b67;
+    --mono: 'DM Mono', monospace; --sans: 'DM Sans', sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: var(--sans); background: var(--bg); color: var(--text); min-height: 100vh; padding: 1.25rem 0.75rem; }
+  .page { max-width: 680px; margin: 0 auto; }
+
+  .site-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.25rem; padding-bottom: 1rem; border-bottom: 1px solid var(--border); gap: 10px; flex-wrap: wrap; }
+  .site-header-left { display: flex; align-items: center; gap: 10px; }
+  .logo { width: 34px; height: 34px; background: var(--green); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: white; font-size: 17px; flex-shrink: 0; }
+  .site-header h1 { font-size: 17px; font-weight: 600; letter-spacing: -0.02em; }
+  .site-header p { font-size: 12px; color: var(--muted); margin-top: 1px; }
+
+  .google-btn { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: white; font-size: 13px; font-weight: 500; font-family: var(--sans); cursor: pointer; color: var(--text); white-space: nowrap; }
+  .user-badge { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--green-light); border: 1px solid #9FE1CB; border-radius: 8px; font-size: 12px; color: var(--green-dark); font-weight: 500; }
+  .user-badge .signout { background: none; border: none; cursor: pointer; font-size: 11px; color: var(--muted); margin-left: 4px; text-decoration: underline; font-family: var(--sans); }
+
+  .steps { display: flex; align-items: center; margin-bottom: 1.25rem; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; overflow-x: auto; gap: 0; }
+  .step-item { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .step-dot { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--border); background: var(--bg); display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 600; color: var(--muted); font-family: var(--mono); transition: all 0.2s; }
+  .step-dot.active { background: var(--green); border-color: var(--green); color: white; }
+  .step-dot.done { background: var(--green-light); border-color: var(--green); color: var(--green-dark); }
+  .step-label { font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .step-label.active { color: var(--text); font-weight: 500; }
+  .step-arrow { color: var(--border); font-size: 14px; margin: 0 8px; }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem; margin-bottom: 0.875rem; }
+  .section-label { font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.625rem; font-family: var(--mono); }
+
+  /* Upload zone - big tap target for mobile */
+  .upload-zone { border: 2px dashed var(--border); border-radius: 10px; padding: 2rem 1.25rem; text-align: center; cursor: pointer; transition: all 0.2s; background: var(--bg); }
+  .upload-zone:hover, .upload-zone.drag-over { border-color: var(--green); background: var(--green-light); }
+  .upload-icon { font-size: 32px; margin-bottom: 0.625rem; }
+  .upload-zone h2 { font-size: 15px; font-weight: 500; margin-bottom: 4px; }
+  .upload-zone p { font-size: 12px; color: var(--muted); }
+  input[type="file"] { display: none; }
+
+  /* Mobile camera buttons */
+  .upload-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 1rem; }
+  .upload-btn-option { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 1rem; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); cursor: pointer; font-size: 13px; font-weight: 500; font-family: var(--sans); color: var(--text); transition: all 0.15s; }
+  .upload-btn-option:hover { background: var(--bg); }
+  .upload-btn-option .ico { font-size: 24px; }
+  .img-preview { max-width: 180px; border-radius: 8px; display: block; margin: 0 auto 1rem; border: 1px solid var(--border); }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 18px; border-radius: 8px; font-size: 14px; font-weight: 500; font-family: var(--sans); cursor: pointer; border: 1px solid var(--border); background: var(--surface); color: var(--text); transition: all 0.15s; -webkit-tap-highlight-color: transparent; }
+  .btn:active { transform: scale(0.97); }
+  .btn-primary { background: var(--green); border-color: var(--green); color: white; }
+  .btn-primary:hover { background: var(--green-dark); }
+  .btn-full { width: 100%; margin-top: 0.75rem; padding: 12px; font-size: 15px; }
+  .btn-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 1.25rem; }
+
+  .loading-state { text-align: center; padding: 2.5rem 1.5rem; }
+  .spinner { width: 32px; height: 32px; border: 3px solid var(--border); border-top-color: var(--green); border-radius: 50%; animation: spin 0.75s linear infinite; margin: 0 auto 1rem; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-state p { font-size: 14px; color: var(--muted); }
+  .loading-state .sub { font-size: 12px; color: var(--muted); margin-top: 4px; font-family: var(--mono); }
+
+  .meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 1.25rem; }
+  .meta-grid .field-full { grid-column: 1 / -1; }
+  .field label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 4px; font-family: var(--mono); }
+  .field input { width: 100%; padding: 9px 10px; font-size: 15px; font-family: var(--sans); border: 1px solid var(--border); border-radius: 7px; background: var(--bg); color: var(--text); -webkit-appearance: none; }
+  .field input:focus { outline: none; border-color: var(--green); background: white; }
+
+  table.items { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.items th { text-align: left; padding: 7px 6px 7px 0; font-size: 10px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); font-family: var(--mono); }
+  table.items td { padding: 4px 6px 4px 0; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  table.items tr:last-child td { border-bottom: none; }
+  table.items input { width: 100%; padding: 6px 8px; font-size: 14px; font-family: var(--sans); border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text); -webkit-appearance: none; }
+  table.items input:focus { outline: none; border-color: var(--green); background: var(--green-light); }
+  .del-btn { background: none; border: none; cursor: pointer; color: var(--muted); font-size: 18px; padding: 6px 8px; border-radius: 5px; line-height: 1; }
+  .del-btn:active { background: var(--red-light); color: var(--red); }
+  .add-row { background: none; border: none; cursor: pointer; color: var(--green); font-size: 13px; font-family: var(--sans); padding: 8px 0; margin-top: 6px; }
+
+  .sheet-input { width: 100%; padding: 10px 12px; font-size: 14px; font-family: var(--mono); border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); margin-bottom: 8px; -webkit-appearance: none; }
+  .sheet-input:focus { outline: none; border-color: var(--green); background: white; }
+  .api-input { width: 100%; padding: 10px 12px; font-size: 13px; font-family: var(--mono); border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); margin-bottom: 8px; -webkit-appearance: none; }
+  .api-input:focus { outline: none; border-color: var(--green); background: white; }
+
+  .notice { padding: 10px 14px; border-radius: 8px; font-size: 13px; margin-top: 10px; line-height: 1.6; }
+  .notice-error { background: var(--red-light); color: var(--red); border: 1px solid #f7c1c1; }
+  .notice-success { background: var(--green-light); color: var(--green-dark); border: 1px solid #9FE1CB; }
+  .notice-info { background: #E6F1FB; color: #185FA5; border: 1px solid #B5D4F4; }
+
+  .success-state { text-align: center; padding: 2rem 1rem; }
+  .success-circle { width: 56px; height: 56px; background: var(--green-light); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 26px; margin: 0 auto 1rem; }
+  .success-state h2 { font-size: 18px; font-weight: 600; margin-bottom: 6px; }
+  .success-state p { font-size: 13px; color: var(--muted); }
+  .divider { border: none; border-top: 1px solid var(--border); margin: 1.25rem 0; }
+  .help-text { font-size: 12px; color: var(--muted); line-height: 1.7; }
+  .help-text a { color: var(--green); }
+  code { font-family: var(--mono); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px; font-size: 11px; }
+  .free-badge { display: inline-block; background: var(--green-light); color: var(--green-dark); font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 100px; border: 1px solid #9FE1CB; margin-left: 6px; font-family: var(--mono); vertical-align: middle; }
+
+  .setup-steps { list-style: none; padding: 0; margin: 0.75rem 0; counter-reset: setup; }
+  .setup-steps li { counter-increment: setup; display: flex; gap: 10px; margin-bottom: 12px; font-size: 13px; line-height: 1.6; color: var(--muted); }
+  .setup-steps li::before { content: counter(setup); min-width: 22px; height: 22px; background: var(--green-light); color: var(--green-dark); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; flex-shrink: 0; margin-top: 2px; font-family: var(--mono); }
+  .setup-steps li strong { color: var(--text); }
+  details summary { cursor: pointer; font-size: 13px; color: var(--muted); user-select: none; padding: 0.5rem 0; }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="site-header">
+    <div class="site-header-left">
+      <div class="logo">🧾</div>
+      <div>
+        <h1>Invoice Reader</h1>
+        <p>Gemini AI (free) · Google Sheets</p>
+      </div>
+    </div>
+    <div id="auth-area">
+      <button class="google-btn" onclick="signIn()">
+        <svg width="16" height="16" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+        Sign in
+      </button>
+    </div>
+  </div>
+
+  <div class="steps">
+    <div class="step-item"><div class="step-dot active" id="sn1">1</div><div class="step-label active" id="sl1">Upload</div></div>
+    <div class="step-arrow">›</div>
+    <div class="step-item"><div class="step-dot" id="sn2">2</div><div class="step-label" id="sl2">AI reads</div></div>
+    <div class="step-arrow">›</div>
+    <div class="step-item"><div class="step-dot" id="sn3">3</div><div class="step-label" id="sl3">Review</div></div>
+    <div class="step-arrow">›</div>
+    <div class="step-item"><div class="step-dot" id="sn4">4</div><div class="step-label" id="sl4">Save</div></div>
+  </div>
+
+  <!-- UPLOAD VIEW -->
+  <div id="view-upload">
+    <div class="card">
+      <div class="section-label">Gemini API key <span class="free-badge">FREE</span></div>
+      <input class="api-input" type="password" id="api-key" placeholder="Paste your Gemini API key" autocomplete="off">
+      <div class="help-text">Get a free key at <a href="https://aistudio.google.com/app/apikey" target="_blank">aistudio.google.com/app/apikey</a> — no credit card needed.</div>
+    </div>
+    <div class="card">
+      <div class="section-label">Invoice image</div>
+      <!-- Mobile: show camera + gallery buttons -->
+      <div class="upload-btns">
+        <button class="upload-btn-option" onclick="document.getElementById('file-camera').click()">
+          <span class="ico">📷</span>
+          Take photo
+        </button>
+        <button class="upload-btn-option" onclick="document.getElementById('file-gallery').click()">
+          <span class="ico">🖼️</span>
+          Choose file
+        </button>
+      </div>
+      <!-- Camera input -->
+      <input type="file" id="file-camera" accept="image/*" capture="environment">
+      <!-- Gallery input -->
+      <input type="file" id="file-gallery" accept="image/*">
+      <div id="preview-area"></div>
+    </div>
+  </div>
+
+  <!-- LOADING VIEW -->
+  <div id="view-loading" style="display:none">
+    <div class="card">
+      <div class="loading-state">
+        <div class="spinner"></div>
+        <p>Reading your invoice...</p>
+        <div class="sub">Gemini AI is extracting fields</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- REVIEW VIEW -->
+  <div id="view-review" style="display:none">
+    <div class="card">
+      <div class="section-label">Invoice header</div>
+      <div class="meta-grid">
+        <div class="field"><label>Bill no</label><input id="f-billno" type="text" inputmode="numeric"></div>
+        <div class="field"><label>Date</label><input id="f-date" type="text"></div>
+        <div class="field field-full"><label>Customer name</label><input id="f-customer" type="text"></div>
+      </div>
+      <div class="section-label">Line items</div>
+      <div style="overflow-x:auto;-webkit-overflow-scrolling:touch">
+        <table class="items">
+          <thead><tr>
+            <th style="min-width:100px">Product</th>
+            <th style="min-width:50px">Qty</th>
+            <th style="min-width:60px">Price</th>
+            <th style="min-width:50px">MRP</th>
+            <th style="width:30px"></th>
+          </tr></thead>
+          <tbody id="items-body"></tbody>
+        </table>
+      </div>
+      <button class="add-row" onclick="addRow()">+ Add row</button>
+      <hr class="divider">
+      <button class="btn btn-primary btn-full" onclick="goToSave()">Confirm & save to Sheets →</button>
+      <button class="btn btn-full" style="margin-top:8px" onclick="reset()">Start over</button>
+    </div>
+  </div>
+
+  <!-- SAVE VIEW -->
+  <div id="view-save" style="display:none">
+    <div class="card">
+      <div class="section-label">Google Sheet</div>
+      <input class="sheet-input" id="sheet-id" type="text" placeholder="Paste Google Sheet URL or ID">
+      <div class="help-text" style="margin-bottom:8px">Open your Google Sheet → copy the URL and paste above.</div>
+      <div id="auth-status-save"></div>
+      <hr class="divider">
+      <button class="btn btn-primary btn-full" onclick="saveToSheets()">Save to Google Sheets →</button>
+      <button class="btn btn-full" style="margin-top:8px" onclick="showView('view-review')">← Back</button>
+      <div id="save-notice"></div>
+    </div>
+  </div>
+
+  <!-- SUCCESS VIEW -->
+  <div id="view-success" style="display:none">
+    <div class="card">
+      <div class="success-state">
+        <div class="success-circle">✓</div>
+        <h2>Saved!</h2>
+        <p id="success-detail"></p>
+        <button class="btn btn-primary btn-full" style="margin-top:1.5rem" onclick="reset()">Upload another invoice</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SETUP GUIDE -->
+  <details style="margin-top:1rem">
+    <summary>📋 One-time setup guide</summary>
+    <div class="card" style="margin-top:0.5rem">
+      <div class="section-label">Step A — Free Gemini API key</div>
+      <ol class="setup-steps">
+        <li>Go to <a href="https://aistudio.google.com/app/apikey" target="_blank">aistudio.google.com/app/apikey</a></li>
+        <li>Click <strong>Create API key</strong> → copy it → paste into the key field above</li>
+      </ol>
+      <div class="section-label" style="margin-top:1rem">Step B — Google OAuth (for saving to Sheets)</div>
+      <ol class="setup-steps">
+        <li>Go to <a href="https://console.cloud.google.com" target="_blank">console.cloud.google.com</a> → create a <strong>New Project</strong></li>
+        <li><strong>APIs & Services → Library</strong> → enable <strong>Google Sheets API</strong></li>
+        <li><strong>OAuth consent screen</strong> → External → fill App name → add your Gmail as <strong>Test user</strong></li>
+        <li><strong>Credentials → Create Credentials → OAuth 2.0 Client ID</strong><br>
+          Type: <strong>Web application</strong><br>
+          Authorised JavaScript origins: add your hosting URL (e.g. GitHub Pages URL)</li>
+        <li>Copy <strong>Client ID</strong> and paste below</li>
+      </ol>
+      <div class="field" style="margin-top:0.75rem">
+        <label>Google OAuth Client ID</label>
+        <input class="api-input" type="text" id="client-id-input" placeholder="123456789-abcdef.apps.googleusercontent.com" oninput="saveClientId()">
+      </div>
+      <div class="notice notice-info" style="margin-top:10px">
+        <strong>For mobile use:</strong> Host this HTML file on <strong>GitHub Pages</strong> (free) to get a proper URL that works with Google OAuth on any phone. Then add that URL as the authorised origin.
+      </div>
+    </div>
+  </details>
+
+</div>
+<script>
+  let imageBase64 = null, imageMediaType = null;
+  let googleAccessToken = null, googleUserName = null;
+  let tokenClient = null;
+
+  window.addEventListener('load', () => {
+    const cid = localStorage.getItem('gClientId');
+    if (cid) document.getElementById('client-id-input').value = cid;
+    const gkey = localStorage.getItem('geminiKey');
+    if (gkey) document.getElementById('api-key').value = gkey;
+    const sid = localStorage.getItem('sheetId');
+    if (sid) document.getElementById('sheet-id').value = sid;
+  });
+
+  document.getElementById('api-key').addEventListener('input', e => localStorage.setItem('geminiKey', e.target.value));
+
+  function saveClientId() { localStorage.setItem('gClientId', document.getElementById('client-id-input').value.trim()); }
+  function getClientId() { return (document.getElementById('client-id-input').value || '').trim(); }
+
+  // Google Sign-In
+  function signIn() {
+    const clientId = getClientId();
+    if (!clientId) { alert('Please expand the setup guide and enter your Google OAuth Client ID first.'); return; }
+    if (!window.google) { alert('Google library not loaded. Check your internet connection.'); return; }
+    tokenClient = google.accounts.oauth2.initTokenClient({
+      client_id: clientId,
+      scope: 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/userinfo.profile',
+      callback: resp => {
+        if (resp.error) { alert('Sign-in failed: ' + resp.error); return; }
+        googleAccessToken = resp.access_token;
+        fetchUserInfo();
+      }
+    });
+    tokenClient.requestAccessToken();
+  }
+
+  async function fetchUserInfo() {
+    try {
+      const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: 'Bearer ' + googleAccessToken } });
+      const info = await res.json();
+      googleUserName = info.name || info.email || 'Signed in';
+    } catch(e) { googleUserName = 'Signed in'; }
+    updateAuthUI();
+  }
+
+  function signOut() { googleAccessToken = null; googleUserName = null; updateAuthUI(); }
+
+  const gBtnHTML = () => `<button class="google-btn" onclick="signIn()">
+    <svg width="16" height="16" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+    Sign in</button>`;
+
+  function updateAuthUI() {
+    document.getElementById('auth-area').innerHTML = googleAccessToken
+      ? `<div class="user-badge">✓ ${googleUserName} <button class="signout" onclick="signOut()">Sign out</button></div>`
+      : gBtnHTML();
+  }
+
+  // File handling — both camera and gallery
+  document.getElementById('file-camera').addEventListener('change', e => { if (e.target.files[0]) handleFile(e.target.files[0]); });
+  document.getElementById('file-gallery').addEventListener('change', e => { if (e.target.files[0]) handleFile(e.target.files[0]); });
+
+  function handleFile(file) {
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const dataUrl = ev.target.result;
+      imageBase64 = dataUrl.split(',')[1];
+      imageMediaType = file.type;
+      document.getElementById('preview-area').innerHTML = `
+        <div style="margin-top:1rem;text-align:center">
+          <img src="${dataUrl}" class="img-preview">
+          <button class="btn btn-primary btn-full" onclick="analyzeInvoice()">Read invoice with AI →</button>
+          <button class="btn btn-full" style="margin-top:8px" onclick="clearPreview()">Remove</button>
+        </div>`;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function clearPreview() {
+    document.getElementById('preview-area').innerHTML = '';
+    document.getElementById('file-camera').value = '';
+    document.getElementById('file-gallery').value = '';
+    imageBase64 = null;
+  }
+
+  function setStep(n) {
+    for (let i = 1; i <= 4; i++) {
+      document.getElementById('sn'+i).className = 'step-dot' + (i < n ? ' done' : i === n ? ' active' : '');
+      document.getElementById('sl'+i).className = 'step-label' + (i === n ? ' active' : '');
+    }
+  }
+
+  function showView(id) {
+    ['view-upload','view-loading','view-review','view-save','view-success'].forEach(v =>
+      document.getElementById(v).style.display = v === id ? 'block' : 'none');
+    window.scrollTo(0, 0);
+  }
+
+  // Gemini AI — FIXED model name: gemini-2.0-flash
+  async function analyzeInvoice() {
+    const apiKey = document.getElementById('api-key').value.trim();
+    if (!apiKey) { alert('Please enter your Gemini API key.'); return; }
+    if (!imageBase64) { alert('Please upload or take a photo of the invoice.'); return; }
+    setStep(2); showView('view-loading');
+
+    const prompt = `You are reading a handwritten invoice image. Extract all fields and return ONLY a valid JSON object. No markdown, no explanation.
+
+Return exactly:
+{
+  "billNo": "invoice/page number at top",
+  "date": "date in DD/M/YYYY format",
+  "customerName": "customer name",
+  "items": [
+    { "product": "name+size joined e.g. PCN90ML", "qty": number, "price": number, "mrp": number }
+  ]
+}
+
+Rules:
+- product: join product name and size without space (PCN90ML, PCN200ML, PCN400ML)
+- price: first big number at start of each line (454, 855, 834)
+- mrp: number inside round brackets () — brackets are just brackets, NOT the digit 1
+- qty: number after dash at end of each line
+- Extract ALL items in the invoice
+- Return ONLY the JSON.`;
+
+    try {
+      // Using gemini-2.5-flash — current free model
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [
+              { inline_data: { mime_type: imageMediaType, data: imageBase64 } },
+              { text: prompt }
+            ]}],
+            generationConfig: { temperature: 0.1, maxOutputTokens: 1024 }
+          })
+        }
+      );
+
+      const data = await res.json();
+      if (data.error) throw new Error(data.error.message);
+      const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const clean = text.replace(/```json|```/g, '').trim();
+      const parsed = JSON.parse(clean);
+      populateReview(parsed);
+      setStep(3); showView('view-review');
+    } catch(err) {
+      setStep(1); showView('view-upload');
+      document.getElementById('preview-area').innerHTML += `<div class="notice notice-error" style="margin-top:1rem">Error: ${err.message}</div>`;
+    }
+  }
+
+  function populateReview(data) {
+    document.getElementById('f-billno').value = data.billNo || '';
+    document.getElementById('f-date').value = data.date || '';
+    document.getElementById('f-customer').value = data.customerName || '';
+    document.getElementById('items-body').innerHTML = '';
+    (data.items || []).forEach(item => addRow(item));
+  }
+
+  function addRow(item) {
+    const tr = document.createElement('tr');
+    const p = item ? (item.product||'') : '';
+    const q = item ? (item.qty!==undefined ? item.qty : '') : '';
+    const pr = item ? (item.price!==undefined ? item.price : '') : '';
+    const m = item ? (item.mrp!==undefined ? item.mrp : '') : '';
+    tr.innerHTML = `
+      <td><input type="text" value="${p}" placeholder="PCN90ML"></td>
+      <td><input type="number" value="${q}" inputmode="numeric" style="width:50px"></td>
+      <td><input type="number" value="${pr}" inputmode="numeric" style="width:62px"></td>
+      <td><input type="number" value="${m}" inputmode="numeric" style="width:50px"></td>
+      <td><button class="del-btn" onclick="this.closest('tr').remove()">✕</button></td>`;
+    document.getElementById('items-body').appendChild(tr);
+  }
+
+  function getReviewData() {
+    return {
+      billNo: document.getElementById('f-billno').value.trim(),
+      date: document.getElementById('f-date').value.trim(),
+      customerName: document.getElementById('f-customer').value.trim(),
+      items: Array.from(document.querySelectorAll('#items-body tr')).map(tr => {
+        const i = tr.querySelectorAll('input');
+        return { product: i[0].value.trim(), qty: i[1].value.trim(), price: i[2].value.trim(), mrp: i[3].value.trim() };
+      })
+    };
+  }
+
+  function goToSave() {
+    setStep(4); showView('view-save');
+    const saved = localStorage.getItem('sheetId');
+    if (saved) document.getElementById('sheet-id').value = saved;
+    document.getElementById('sheet-id').addEventListener('input', e => localStorage.setItem('sheetId', e.target.value));
+    document.getElementById('auth-status-save').innerHTML = googleAccessToken
+      ? `<div class="notice notice-success">Signed in as ${googleUserName} — ready to save.</div>`
+      : `<div class="notice notice-error">Not signed in. <button class="btn btn-primary" style="margin-top:8px;width:100%" onclick="signIn()">Sign in with Google</button></div>`;
+  }
+
+  async function saveToSheets() {
+    const noticeEl = document.getElementById('save-notice');
+    noticeEl.innerHTML = '';
+    if (!googleAccessToken) { noticeEl.innerHTML = '<div class="notice notice-error" style="margin-top:10px">Please sign in with Google first.</div>'; return; }
+    const sheetInput = document.getElementById('sheet-id').value.trim();
+    if (!sheetInput) { noticeEl.innerHTML = '<div class="notice notice-error" style="margin-top:10px">Please enter your Google Sheet URL.</div>'; return; }
+
+    let spreadsheetId = sheetInput;
+    const match = sheetInput.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+    if (match) spreadsheetId = match[1];
+
+    const data = getReviewData();
+    if (!data.items.length) { noticeEl.innerHTML = '<div class="notice notice-error" style="margin-top:10px">No items to save.</div>'; return; }
+
+    const rows = data.items.map(item => [data.billNo, data.date, data.customerName, item.product, item.qty, item.price, item.mrp]);
+    noticeEl.innerHTML = '<div class="notice notice-info" style="margin-top:10px">Saving...</div>';
+
+    try {
+      const checkRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/A1:G1`,
+        { headers: { Authorization: 'Bearer ' + googleAccessToken } });
+      const checkData = await checkRes.json();
+      if (checkData.error) throw new Error(checkData.error.message);
+
+      if (!(checkData.values && checkData.values[0] && checkData.values[0][0] === 'Bill No')) {
+        await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/A1:G1?valueInputOption=RAW`,
+          { method: 'PUT', headers: { Authorization: 'Bearer ' + googleAccessToken, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ values: [['Bill No','Date','Customer Name','Product','Qty','Price','MRP']] }) });
+      }
+
+      const appendRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/A:G:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
+        { method: 'POST', headers: { Authorization: 'Bearer ' + googleAccessToken, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ values: rows }) });
+      const appendData = await appendRes.json();
+      if (appendData.error) throw new Error(appendData.error.message);
+
+      localStorage.setItem('sheetId', sheetInput);
+      document.getElementById('success-detail').textContent = `${rows.length} row(s) saved · Bill No. ${data.billNo} · ${data.customerName}`;
+      showView('view-success');
+    } catch(err) {
+      noticeEl.innerHTML = `<div class="notice notice-error" style="margin-top:10px"><strong>Could not save.</strong> ${err.message}</div>`;
+    }
+  }
+
+  function reset() {
+    imageBase64 = null; imageMediaType = null;
+    document.getElementById('file-camera').value = '';
+    document.getElementById('file-gallery').value = '';
+    document.getElementById('preview-area').innerHTML = '';
+    document.getElementById('items-body').innerHTML = '';
+    document.getElementById('save-notice').innerHTML = '';
+    setStep(1); showView('view-upload');
+  }
+</script>
+</body>
+</html>
